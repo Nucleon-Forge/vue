@@ -1,3 +1,4 @@
+import { assertSafeExpression } from 'compiler/helpers'
 import { ASTElementHandler, ASTElementHandlers } from 'types/compiler'
 
 const fnExpRE = /^([\w$_]+|\([^)]*?\))\s*=>|^function(?:\s+[\w$]+)?\s*\(/
@@ -61,6 +62,8 @@ export function genHandlers(
   let staticHandlers = ``
   let dynamicHandlers = ``
   for (const name in events) {
+    assertSafeExpression(name)
+
     const handlerCode = genHandler(events[name])
     //@ts-expect-error
     if (events[name] && events[name].dynamic) {

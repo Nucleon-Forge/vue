@@ -241,3 +241,13 @@ function rangeSetItem(item: any, range?: { start?: number; end?: number }) {
   }
   return item
 }
+
+export function assertSafeExpression(exp: string) {
+  const FORBIDDEN_EXPR_RE = /(?:^|[^\w$])(constructor|__proto__|prototype|Function|eval|globalThis|window|self)(?:$|[^\w$])/
+
+  if (FORBIDDEN_EXPR_RE.test(exp)) {
+    throw new Error(
+      `Unsafe template expression blocked: "${exp}"`
+    )
+  }
+}
