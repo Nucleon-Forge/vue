@@ -31,7 +31,6 @@ const conditionalComment = /^<!\[/
 
 // Special Elements (can contain anything)
 export const isPlainTextElement = makeMap('script,style,textarea', true)
-const reCache = {}
 
 const decodingMap = {
   '&lt;': '<',
@@ -167,14 +166,37 @@ export function parseHTML(html, options: HTMLParserOptions) {
     } else {
       let endTagLength = 0
       const stackedTag = lastTag.toLowerCase()
-      const reStackedTag =
-        reCache[stackedTag] ||
-        (reCache[stackedTag] = new RegExp(
-          '([\\s\\S]*?)(</' + stackedTag + '[^>]*>)',
-          'i'
-        ))
-      const rest = html.replace(reStackedTag, function (all, text, endTag) {
-        endTagLength = endTag.length
+      const closeTagForFinding  = '</' + stackedTag
+      const HTMLinLowerCase = html.toLowerCase()
+      let foundIndex = HTMLinLowerCase.indexOf(closeTagForFinding)
+
+      if (foundIndex >= 0) {
+        let text = html.substring(0, foundIndex)
+
+        if (!isPlainTextElement(stackedTag) && stackedTag !== 'noscript') {
+          text = text
+            .replace(/<!\--([\s\S]*?)-->/g, '$1')
+            .replace(/<!\[CDATA\[([\s\S]*?)]]>/g, '$1')
+        }
+
+        if (shouldIgnoreFirstNewline(stackedTag, text)) {
+          text = text.slice(1)
+        }
+
+        if (options.chars) {
+          options.chars(text)
+        }
+
+        const closingTagEndIndex = html.indexOf('>', foundIndex)
+        endTagLength = closingTagEndIndex >= 0 ? (closingTagEndIndex - foundIndex + 1) : (html.length - foundIndex)
+
+        index += foundIndex + endTagLength
+        html = html.slice(foundIndex + endTagLength)
+
+        parseEndTag(stackedTag, index - endTagLength, index)
+      } else {
+        let text = html
+
         if (!isPlainTextElement(stackedTag) && stackedTag !== 'noscript') {
           text = text
             .replace(/<!\--([\s\S]*?)-->/g, '$1') // #7298
@@ -186,11 +208,18 @@ export function parseHTML(html, options: HTMLParserOptions) {
         if (options.chars) {
           options.chars(text)
         }
-        return ''
-      })
-      index += html.length - rest.length
-      html = rest
-      parseEndTag(stackedTag, index - endTagLength, index)
+
+        if (__DEV__ && options.warn) {
+          options.warn(
+            `Unclosed <${stackedTag}> tag detected. The rest of the template is treated as plain text.`,
+            { start: index - text.length }
+          )
+        }
+
+        index += html.length
+        html = ''
+        parseEndTag(stackedTag, index - endTagLength, index)
+      }
     }
 
     if (html === last) {
