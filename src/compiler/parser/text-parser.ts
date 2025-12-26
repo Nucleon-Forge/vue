@@ -1,5 +1,6 @@
 import { cached } from 'shared/util'
 import { parseFilters } from './filter-parser'
+import { assertSafeExpression } from 'compiler/helpers'
 
 const defaultTagRE = /\{\{((?:.|\r?\n)+?)\}\}/g
 const regexEscapeRE = /[-.*+?^${}()|[\]\/\\]/g
@@ -37,6 +38,9 @@ export function parseText(
     }
     // tag token
     const exp = parseFilters(match[1].trim())
+
+    assertSafeExpression(exp)
+
     tokens.push(`_s(${exp})`)
     rawTokens.push({ '@binding': exp })
     lastIndex = index + match[0].length

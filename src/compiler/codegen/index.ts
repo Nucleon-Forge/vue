@@ -1,7 +1,7 @@
 import { genHandlers } from './events'
 import baseDirectives from '../directives/index'
 import { camelize, no, extend, capitalize } from 'shared/util'
-import { baseWarn, pluckModuleFunction } from '../helpers'
+import { assertSafeExpression, baseWarn, pluckModuleFunction } from '../helpers'
 import { emptySlotScopeToken } from '../parser/index'
 import {
   ASTAttr,
@@ -283,27 +283,35 @@ export function genData(el: ASTElement, state: CodegenState): string {
   if (dirs) data += dirs + ','
 
   // key
-  if (el.key) {
+  if (Object.prototype.hasOwnProperty.call(el, 'key') && el.key) {
     data += `key:${el.key},`
   }
   // ref
-  if (el.ref) {
+  if (Object.prototype.hasOwnProperty.call(el, 'ref') && el.ref) {
     data += `ref:${el.ref},`
   }
-  if (el.refInFor) {
+  if (Object.prototype.hasOwnProperty.call(el, 'refInFor') && el.refInFor) {
     data += `refInFor:true,`
   }
   // pre
-  if (el.pre) {
+  if (Object.prototype.hasOwnProperty.call(el, 'pre') && el.pre) {
     data += `pre:true,`
   }
   // record original tag name for components using "is" attribute
-  if (el.component) {
+  if (Object.prototype.hasOwnProperty.call(el, 'component') && el.component) {
     data += `tag:"${el.tag}",`
   }
   // module data generation functions
   for (let i = 0; i < state.dataGenFns.length; i++) {
-    data += state.dataGenFns[i](el)
+    const fn = state.dataGenFns[i];
+
+    const safeEl: Partial<ASTElement> = {};
+    for (const key in el) {
+      if (Object.prototype.hasOwnProperty.call(el, key)) {
+        safeEl[key] = el[key];
+      }
+    }
+    data += fn(safeEl as ASTElement);
   }
   // attributes
   if (el.attrs) {
@@ -323,6 +331,7 @@ export function genData(el: ASTElement, state: CodegenState): string {
   // slot target
   // only for non-scoped slots
   if (el.slotTarget && !el.slotScope) {
+    assertSafeExpression(el.slotTarget)
     data += `slot:${el.slotTarget},`
   }
   // scoped slots
@@ -331,6 +340,18 @@ export function genData(el: ASTElement, state: CodegenState): string {
   }
   // component v-model
   if (el.model) {
+    if (el.model.value) {
+      assertSafeExpression(el.model.value)
+    }
+
+    if (el.model.callback) {
+      assertSafeExpression(el.model.callback)
+    }
+
+    if (el.model.expression) {
+      assertSafeExpression(el.model.expression)
+    }
+
     data += `model:{value:${el.model.value},callback:${el.model.callback},expression:${el.model.expression}},`
   }
   // inline-template
@@ -345,6 +366,11 @@ export function genData(el: ASTElement, state: CodegenState): string {
   // v-bind with dynamic arguments must be applied using the same v-bind object
   // merge helper so that class/style/mustUseProp attrs are handled correctly.
   if (el.dynamicAttrs) {
+    el.dynamicAttrs.forEach(attr => {
+      assertSafeExpression(attr.name)
+      assertSafeExpression(attr.value)
+    })
+
     data = `_b(${data},"${el.tag}",${genProps(el.dynamicAttrs)})`
   }
   // v-bind data wrap
@@ -400,6 +426,15 @@ function genInlineTemplate(
       { start: el.start }
     )
   }
+
+  if (el.children) {
+    el.children.forEach(child => {
+      if (child.type === 2 && child.expression) {
+        assertSafeExpression(child.expression)
+      }
+    })
+  }
+
   if (ast && ast.type === 1) {
     const inlineRenderFns = generate(ast, state.options)
     return `inlineTemplate:{render:function(){${
@@ -455,6 +490,16 @@ function genScopedSlots(
       parent = parent.parent
     }
   }
+
+  Object.values(slots).forEach(slotEl => {
+    if (slotEl.children) {
+      slotEl.children.forEach(child => {
+        if (child.type === 2 && child.expression) {
+          assertSafeExpression(child.expression)
+        }
+      })
+    }
+  })
 
   const generatedSlots = Object.keys(slots)
     .map(key => genScopedSlot(slots[key], state))
@@ -648,6 +693,9 @@ function genProps(props: Array<ASTAttr>): string {
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     const value = transformSpecialNewlines(prop.value)
+
+    assertSafeExpression(prop.name)
+
     if (prop.dynamic) {
       dynamicProps += `${prop.name},${value},`
     } else {

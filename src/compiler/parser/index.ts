@@ -16,7 +16,8 @@ import {
   getAndRemoveAttr,
   getRawBindingAttr,
   pluckModuleFunction,
-  getAndRemoveAttrByRegex
+  getAndRemoveAttrByRegex,
+  assertSafeExpression
 } from '../helpers'
 
 import {
@@ -510,6 +511,8 @@ function processRef(el) {
 export function processFor(el: ASTElement) {
   let exp
   if ((exp = getAndRemoveAttr(el, 'v-for'))) {
+    assertSafeExpression(exp)
+
     const res = parseFor(exp)
     if (res) {
       extend(el, res)
@@ -548,6 +551,8 @@ export function parseFor(exp: string): ForParseResult | undefined {
 function processIf(el) {
   const exp = getAndRemoveAttr(el, 'v-if')
   if (exp) {
+    assertSafeExpression(exp)
+
     el.if = exp
     addIfCondition(el, {
       exp: exp,
@@ -559,6 +564,7 @@ function processIf(el) {
     }
     const elseif = getAndRemoveAttr(el, 'v-else-if')
     if (elseif) {
+      assertSafeExpression(elseif)
       el.elseif = elseif
     }
   }
@@ -791,6 +797,8 @@ function processAttrs(el) {
       if (bindRE.test(name)) {
         // v-bind
         name = name.replace(bindRE, '')
+        assertSafeExpression(value)
+
         value = parseFilters(value)
         isDynamic = dynamicArgRE.test(name)
         if (isDynamic) {
